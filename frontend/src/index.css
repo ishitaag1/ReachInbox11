@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-logo: 'Silkscreen', ui-monospace, monospace;
+
+  /* Palette sampled from the Figma */
+  --color-brand-50: #ecf8f0;
+  --color-brand-100: #dcf2e3;
+  --color-brand-500: #1fa453;
+  --color-brand-600: #17914a;
+  --color-brand-700: #127a3d;
+  --color-ink: #1f1f1f;
+  --color-muted: #8a8a8a;
+  --color-line: #ededed;
+  --color-field: #f5f6f5;
+  --color-pill-orange-bg: #ffe9dc;
+  --color-pill-orange-text: #d1612a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-white font-sans text-ink antialiased;
+}
+
+/* Rich-text editor content */
+.editor-content:empty::before {
+  content: attr(data-placeholder);
+  @apply text-muted;
+}
+.editor-content ul {
+  @apply list-disc pl-6;
+}
+.editor-content ol {
+  @apply list-decimal pl-6;
+}
+.editor-content blockquote {
+  @apply border-l-4 border-line pl-3 text-muted;
+}
+
+.email-body a {
+  @apply text-brand-600 underline;
+}
+.email-body ul {
+  @apply list-disc pl-6;
+}
+.email-body ol {
+  @apply list-decimal pl-6;
+}
