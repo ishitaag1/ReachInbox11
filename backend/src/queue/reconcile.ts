@@ -1,5 +1,5 @@
 import { query } from '../db/pool.js';
-import { docCount, ensureIndex, indexEmails } from '../lib/elastic.js';
+import { docCount, ensureIndex, esEnabled, indexEmails } from '../lib/elastic.js';
 import { logger } from '../lib/logger.js';
 import type { EmailRow } from '../types.js';
 import { emailQueue, enqueueEmails, jobIdFor } from './emailQueue.js';
@@ -38,6 +38,10 @@ export async function reconcilePendingEmails(): Promise<number> {
 
 /** Make sure the ES index exists and backfill it if it is empty (e.g. fresh ES container). */
 export async function syncSearchIndex(): Promise<void> {
+  if (!esEnabled) {
+    logger.info('elasticsearch disabled: search uses postgres');
+    return;
+  }
   try {
     await ensureIndex();
     if ((await docCount()) > 0) return;

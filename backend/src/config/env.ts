@@ -6,17 +6,23 @@ const bool = z
   .optional()
   .transform((v) => v === 'true' || v === '1');
 
+// On Render, RENDER_EXTERNAL_URL is the service's public https URL. When the API
+// and the built dashboard are served from that one service, it is the default
+// for both API_URL and FRONTEND_URL, so no URL has to be typed in by hand.
+const renderUrl = process.env.RENDER_EXTERNAL_URL;
+
 const schema = z.object({
   NODE_ENV: z.string().default('development'),
   PORT: z.coerce.number().default(4000),
 
   /** Where the React dashboard lives. Used for post-login redirects and CORS. */
-  FRONTEND_URL: z.string().default('http://localhost:5173'),
+  FRONTEND_URL: z.string().default(renderUrl ?? 'http://localhost:5173'),
   /** Public base URL of this API. Used to build OAuth redirect URIs. */
-  API_URL: z.string().default('http://localhost:4000'),
+  API_URL: z.string().default(renderUrl ?? 'http://localhost:4000'),
 
   DATABASE_URL: z.string().default('postgres://reachinbox:reachinbox@localhost:5432/reachinbox'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
+  /** Set to an empty string to run without Elasticsearch (search then uses Postgres). */
   ELASTICSEARCH_URL: z.string().default('http://localhost:9200'),
   ELASTICSEARCH_INDEX: z.string().default('emails'),
 
@@ -27,7 +33,10 @@ const schema = z.object({
 
   SLACK_CLIENT_ID: z.string().default(''),
   SLACK_CLIENT_SECRET: z.string().default(''),
-  /** Must be HTTPS for Slack (use an ngrok / cloudflared tunnel in local dev). */
+  /**
+   * Must be HTTPS for Slack (use an ngrok / cloudflared tunnel in local dev).
+   * Defaults to `${API_URL}/auth/slack/callback` when API_URL is HTTPS (e.g. on Render).
+   */
   SLACK_REDIRECT_URI: z.string().default(''),
 
   // ---- Throughput controls (all configurable, nothing hard-coded) ----
@@ -52,4 +61,7 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+if (!env.SLACK_REDIRECT_URI && env.API_URL.startsWith('https://')) {
+  env.SLACK_REDIRECT_URI = `${env.API_URL.replace(/\/$/, '')}/auth/slack/callback`;
+}
 export const isProd = env.NODE_ENV === 'production';

@@ -15,6 +15,8 @@ A production-style email scheduler service + dashboard. Users sign in with Googl
 
 ---
 
+**Deploying online:** see [DEPLOY.md](DEPLOY.md) (one-click Render Blueprint in `render.yaml`).
+
 ## 1. Running it locally
 
 ### Prerequisites
