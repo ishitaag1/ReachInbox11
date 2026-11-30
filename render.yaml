@@ -1,0 +1,63 @@
+# Render Blueprint: one click creates the whole app on Render's free tier.
+#   - reachinbox:       Node web service. Builds the React dashboard and serves it
+#                       from the API (same origin, so the session cookie just works).
+#                       The BullMQ worker runs inside the same process.
+#   - reachinbox-db:    Postgres
+#   - reachinbox-redis: Key Value (Redis-compatible) for BullMQ + rate limiting
+# See DEPLOY.md for the step-by-step guide.
+services:
+  - type: web
+    name: reachinbox
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: >-
+      cd frontend && npm ci --include=dev && npm run build &&
+      cd ../backend && npm ci --include=dev && npm run build
+    startCommand: cd backend && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: RUN_WORKER_IN_API
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: reachinbox-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: reachinbox-redis
+          property: connectionString
+      # No free hosted Elasticsearch: leave empty and search uses Postgres instead.
+      - key: ELASTICSEARCH_URL
+        value: ""
+      # Render asks for these when you create the Blueprint (copy them from your local backend/.env).
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SLACK_CLIENT_ID
+        sync: false
+      - key: SLACK_CLIENT_SECRET
+        sync: false
+
+  - type: keyvalue
+    name: reachinbox-redis
+    plan: free
+    region: singapore
+    # BullMQ must never have its keys evicted.
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # only reachable from inside Render
+
+databases:
+  - name: reachinbox-db
+    plan: free
+    region: singapore
+    databaseName: reachinbox
+    user: reachinbox

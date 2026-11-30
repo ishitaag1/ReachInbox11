@@ -3,7 +3,14 @@ import { env } from '../config/env.js';
 import { logger } from './logger.js';
 import type { EmailRow } from '../types.js';
 
-export const es = new Client({ node: env.ELASTICSEARCH_URL, requestTimeout: 3000, maxRetries: 1 });
+/** Elasticsearch is optional: with ELASTICSEARCH_URL empty, search falls back to Postgres. */
+export const esEnabled = env.ELASTICSEARCH_URL.trim() !== '';
+const client = esEnabled ? new Client({ node: env.ELASTICSEARCH_URL, requestTimeout: 3000, maxRetries: 1 }) : null;
+
+function es(): Client {
+  if (!client) throw new Error('elasticsearch disabled (ELASTICSEARCH_URL is empty)');
+  return client;
+}
 const index = env.ELASTICSEARCH_INDEX;
 
 export interface EmailDoc {
@@ -39,9 +46,9 @@ export function toDoc(row: EmailRow, senderEmail?: string): EmailDoc {
 }
 
 export async function ensureIndex(): Promise<void> {
-  const exists = await es.indices.exists({ index });
+  const exists = await es().indices.exists({ index });
   if (exists) return;
-  await es.indices.create({
+  await es().indices.create({
     index,
     mappings: {
       properties: {
@@ -68,10 +75,10 @@ export async function ensureIndex(): Promise<void> {
  * backfill re-syncs everything.
  */
 export async function indexEmails(rows: EmailRow[], senderEmail?: string): Promise<void> {
-  if (rows.length === 0) return;
+  if (rows.length === 0 || !esEnabled) return;
   try {
     const operations = rows.flatMap((r) => [{ index: { _index: index, _id: r.id } }, toDoc(r, senderEmail)]);
-    const res = await es.bulk({ operations, refresh: false });
+    const res = await es().bulk({ operations, refresh: false });
     if (res.errors) logger.warn('elasticsearch bulk index reported item errors');
   } catch (err) {
     logger.warn({ err: (err as Error).message }, 'elasticsearch bulk index failed');
@@ -79,8 +86,9 @@ export async function indexEmails(rows: EmailRow[], senderEmail?: string): Promi
 }
 
 export async function updateEmailDoc(id: string, partial: Partial<EmailDoc>): Promise<void> {
+  if (!esEnabled) return;
   try {
-    await es.update({ index, id, doc: { ...partial, updatedAt: new Date().toISOString() }, retry_on_conflict: 3 });
+    await es().update({ index, id, doc: { ...partial, updatedAt: new Date().toISOString() }, retry_on_conflict: 3 });
   } catch (err) {
     logger.warn({ err: (err as Error).message, id }, 'elasticsearch update failed');
   }
@@ -89,7 +97,7 @@ export async function updateEmailDoc(id: string, partial: Partial<EmailDoc>): Pr
 export async function searchEmails(params: { userId: string; q: string; statuses?: string[]; size?: number }) {
   const filter: object[] = [{ term: { userId: params.userId } }];
   if (params.statuses?.length) filter.push({ terms: { status: params.statuses } });
-  const res = await es.search<EmailDoc>({
+  const res = await es().search<EmailDoc>({
     index,
     size: params.size ?? 50,
     query: {
@@ -113,6 +121,6 @@ export async function searchEmails(params: { userId: string; q: string; statuses
 }
 
 export async function docCount(): Promise<number> {
-  const res = await es.count({ index });
+  const res = await es().count({ index });
   return res.count;
 }
